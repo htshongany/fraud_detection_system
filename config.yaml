@@ -1,0 +1,24 @@
+# Configuration for the blockchain audit system
+
+# --- Database connection details are now managed in the .env file ---
+# Create a .env file from the .env.example template with your credentials.
+
+# Configuration for the blockchain itself
+blockchain:
+  storage_file: "blockchain_audit.json"
+
+# Configuration for the audit process
+audit:
+  # The database schema to monitor is now set in the .env file (DB_SCHEMA)
+  
+  # Exact table names in the database to monitor
+  monitored_tables:
+    - users
+    - transactions
+    - accounts
+    - orders
+    - payments
+  
+  # Tables that should NEVER be updated. An UPDATE on these will raise a fraud alert.
+  no_update_tables:
+    - payments
