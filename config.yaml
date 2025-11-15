@@ -5,7 +5,7 @@
 
 # Configuration for the blockchain itself
 blockchain:
-  storage_file: "blockchain_audit.json"
+  storage_file: "audit_data/blockchain_audit.json"
 
 # Configuration for the audit process
 audit:
