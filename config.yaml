@@ -1,14 +1,14 @@
-# Configuration for the blockchain audit system
+# Configuration for the audit system
 
 # --- Database connection details are now managed in the .env file ---
 # Create a .env file from the .env.example template with your credentials.
 
-# Configuration for the blockchain itself
-blockchain:
-  storage_file: "audit_data/blockchain_audit.json"
-
 # Configuration for the audit process
 audit:
+  # A unique ID (1-2^32-1) for this audit instance when connecting to MySQL replication.
+  # Each recorder connecting to the same MySQL server must have a unique ID.
+  server_id: 101
+
   # The database schema to monitor is now set in the .env file (DB_SCHEMA)
   
   # Exact table names in the database to monitor
