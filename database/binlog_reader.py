@@ -34,28 +34,50 @@ class MySQLBinLogReader:
         elif isinstance(event, DeleteRowsEvent): operation_type = "DELETE"
         else: return []
 
+        table_schema = self.schema_mapping.get(event.table)
+        if not table_schema:
+            return [] # Skip if we don't have schema info
+
         for row in event.rows:
-            changes, raw_new_values, raw_old_values = {}, {}, {}
+            mapped_new_values, mapped_old_values = {}, {}
+            changes = {}
 
             if operation_type == "INSERT":
-                raw_new_values = row['values']
-                changes = {'new_values': map_column_names(event.table, raw_new_values, self.schema_mapping)}
+                mapped_new_values = map_column_names(event.table, row['values'], self.schema_mapping)
+                changes = {'new_values': mapped_new_values}
             elif operation_type == "UPDATE":
-                raw_old_values, raw_new_values = row['before_values'], row['after_values']
+                mapped_old_values = map_column_names(event.table, row['before_values'], self.schema_mapping)
+                mapped_new_values = map_column_names(event.table, row['after_values'], self.schema_mapping)
                 changes = {
-                    'old_values': map_column_names(event.table, raw_old_values, self.schema_mapping),
-                    'new_values': map_column_names(event.table, raw_new_values, self.schema_mapping),
+                    'old_values': mapped_old_values,
+                    'new_values': mapped_new_values,
                 }
             elif operation_type == "DELETE":
-                raw_old_values = row['values']
-                changes = {'deleted_values': map_column_names(event.table, raw_old_values, self.schema_mapping)}
+                mapped_old_values = map_column_names(event.table, row['values'], self.schema_mapping)
+                changes = {'deleted_values': mapped_old_values}
 
-            pk_val = next(iter(raw_new_values.values() if raw_new_values else raw_old_values.values()), None)
+            # --- New Primary Key Logic ---
+            pk_columns = table_schema.get('primary_key', [])
+            pk_values = []
+            
+            # Use new values for INSERT/UPDATE, old values for DELETE
+            source_values = mapped_new_values if operation_type in ["INSERT", "UPDATE"] else mapped_old_values
+            
+            if pk_columns:
+                for pk_col in pk_columns:
+                    if pk_col in source_values:
+                        pk_values.append(source_values[pk_col])
+            
+            # Fallback for tables without a defined primary key
+            if not pk_values and source_values:
+                # Revert to old behavior: use the first value as a fallback identifier
+                pk_values.append(next(iter(source_values.values()), None))
+
 
             entry = {
                 'operation': operation_type, 'schema': event.schema, 'table': event.table,
                 'timestamp': datetime.fromtimestamp(event.timestamp).isoformat(),
-                'primary_key_values': [pk_val] if pk_val is not None else [], **changes
+                'primary_key_values': pk_values, **changes
             }
             entries.append(entry)
         return entries
