@@ -52,8 +52,11 @@ def load_configuration():
 # --- Main Logic ---
 def main():
     """Main function to run the audit recording process."""
+    # Check for command-line arguments
+    rescan_mode = '--rescan' in sys.argv
+    
     print("🚀 Starting Audit Recorder...")
-    log_manager.log_recorder_event("STARTUP", "Recorder process started.")
+    log_manager.log_recorder_event("STARTUP", f"Recorder process started. Rescan mode: {rescan_mode}")
     
     audit_config, mysql_config = load_configuration()
     
@@ -66,15 +69,28 @@ def main():
         print(f"📖 Using audit log: '{audit_file}'")
 
         replication_status = log_manager.get_replication_status(status_file)
-        log_file, log_pos = replication_status.get('log_file'), replication_status.get('log_pos')
+        
+        # Decide if we should start from the beginning
+        first_run = not replication_status.get('log_file') or not replication_status.get('log_pos')
+        
+        if rescan_mode or first_run:
+            if first_run:
+                print("📜 No saved position found. Starting from the beginning of the logs.")
+            if rescan_mode:
+                print("🔄 RESCAN MODE: Ignoring saved position and starting from the beginning of the logs.")
+                if os.path.exists(audit_file):
+                    os.remove(audit_file)
+                    print(f"   - Deleted existing log file: {audit_file}")
 
-        if not log_file or not log_pos:
-            print("📜 No saved position found. Starting from the current master position.")
-            log_file, log_pos = MySQLBinLogReader.get_master_status(mysql_config)
-            if not log_file:
-                print("✅ No binary logs found. Nothing to process.")
-                log_manager.log_recorder_event("SHUTDOWN", "No binary logs found.")
-                sys.exit(0)
+            log_file = MySQLBinLogReader.get_first_binlog_file(mysql_config)
+            log_pos = 4 # Position 4 is the start of the first event
+        else:
+            log_file, log_pos = replication_status.get('log_file'), replication_status.get('log_pos')
+
+        if not log_file:
+            print("✅ No binary logs found. Nothing to process.")
+            log_manager.log_recorder_event("SHUTDOWN", "No binary logs found.")
+            sys.exit(0)
 
         # 3. Initialize the reader and read all available events
         reader = MySQLBinLogReader(
@@ -96,12 +112,21 @@ def main():
         else:
             secure_log = SecureLog(audit_file)
             no_update_tables = audit_config.get('no_update_tables', [])
+            no_insert_tables = audit_config.get('no_insert_tables', [])
+            no_delete_tables = audit_config.get('no_delete_tables', [])
             
             for entry in events:
                 # Check for fraud alerts
-                is_fraud_alert = (entry['operation'] == 'UPDATE' and entry['table'] in no_update_tables)
-                if is_fraud_alert:
+                is_fraud_alert = False
+                if entry['operation'] == 'UPDATE' and entry['table'] in no_update_tables:
+                    is_fraud_alert = True
                     entry['fraud_alert'] = 'UPDATE attempted on a no-update table'
+                elif entry['operation'] == 'INSERT' and entry['table'] in no_insert_tables:
+                    is_fraud_alert = True
+                    entry['fraud_alert'] = 'INSERT attempted on a no-insert table'
+                elif entry['operation'] == 'DELETE' and entry['table'] in no_delete_tables:
+                    is_fraud_alert = True
+                    entry['fraud_alert'] = 'DELETE attempted on a no-delete table'
 
                 # Add entry to the secure log
                 entry_hash = secure_log.add_entry(entry)

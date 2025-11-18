@@ -114,3 +114,20 @@ class MySQLBinLogReader:
             raise
         
         return None, None
+
+    @staticmethod
+    def get_first_binlog_file(connection_settings: Dict) -> str:
+        """Gets the name of the first available binary log file."""
+        try:
+            conn = pymysql.connect(**connection_settings)
+            with conn.cursor() as cursor:
+                cursor.execute("SHOW BINARY LOGS")
+                logs = cursor.fetchall()
+                if logs:
+                    return logs[0][0]
+            conn.close()
+        except pymysql.err.OperationalError as e:
+            print(f"❌ CRITICAL: Could not connect to MySQL to get binary logs. Error: {e}")
+            raise
+        
+        return None

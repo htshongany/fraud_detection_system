@@ -22,3 +22,12 @@ audit:
   # Tables that should NEVER be updated. An UPDATE on these will raise a fraud alert.
   no_update_tables:
     - payments
+    - orders
+
+  # Tables that should NEVER have records inserted into them. An INSERT will raise a fraud alert.
+  no_insert_tables:
+    - payments
+
+  # Tables that should NEVER have records deleted from them. A DELETE will raise a fraud alert.
+  no_delete_tables:
+    - payments

@@ -117,7 +117,7 @@ def main_menu(secure_log, status_file):
             "1": "View full audit history",
             "2": "View history for a specific table",
             "3": "Verify log integrity",
-            "4.": "View recorder status",
+            "4": "View recorder status",
             "5": "Scan for Fraud Alerts",
             "6": "Choose a different log file",
             "7": "Quit"
